@@ -130,9 +130,9 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
 
 <!--[if gte mso 9]><xml>
 <mso:CustomDocumentProperties>
-<mso:_dlc_DocId msdt:dt="string">4YX743PNWPKN-835332818-1434840</mso:_dlc_DocId>
-<mso:_dlc_DocIdItemGuid msdt:dt="string">24cfee79-8188-402b-af63-05fef504f907</mso:_dlc_DocIdItemGuid>
-<mso:_dlc_DocIdUrl msdt:dt="string">https://nexto.sharepoint.com/sites/AtlasGov/_layouts/15/DocIdRedir.aspx?ID=4YX743PNWPKN-835332818-1434840, 4YX743PNWPKN-835332818-1434840</mso:_dlc_DocIdUrl>
+<mso:_dlc_DocId msdt:dt="string">4YX743PNWPKN-835332818-1425002</mso:_dlc_DocId>
+<mso:_dlc_DocIdItemGuid msdt:dt="string">0017fd6c-8594-4468-8ce2-160fc94f89e2</mso:_dlc_DocIdItemGuid>
+<mso:_dlc_DocIdUrl msdt:dt="string">https://nexto.sharepoint.com/sites/AtlasGov/_layouts/15/DocIdRedir.aspx?ID=4YX743PNWPKN-835332818-1425002, 4YX743PNWPKN-835332818-1425002</mso:_dlc_DocIdUrl>
 </mso:CustomDocumentProperties>
 </xml><![endif]-->
 </head>
@@ -151,7 +151,7 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="painel" aria-selected="true">Painel</button>
     <button role="tab" data-tab="pendencias" aria-selected="false">Pendências<span class="count" id="cntPend" hidden></span></button>
-    <button role="tab" data-tab="volumes" aria-selected="false">Todos os volumes</button>
+    <button role="tab" data-tab="volumes" aria-selected="false">Todos os envios</button>
     <button role="tab" data-tab="acareacoes" aria-selected="false">Acareações<span class="count" id="cntAcar" hidden></span></button>
     <button role="tab" data-tab="dados" aria-selected="false">Importar dados</button>
   </nav>
@@ -160,8 +160,8 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
     <section id="tab-painel"></section>
     <section id="tab-pendencias" hidden></section>
     <section id="tab-volumes" hidden>
-      <h2>Todos os volumes</h2>
-      <p class="lead">Uma linha por garrafa ou caixa. Cruza o que foi enviado nos lotes com o último status informado pela Jadlog.</p>
+      <h2>Todos os envios</h2>
+      <p class="lead">Uma linha por envio: uma remessa com um código de rastreio, que pode levar mais de uma garrafa. Cruza o que foi enviado nos lotes com o último status informado pela Jadlog.</p>
       <div class="filters">
         <input type="search" id="fBusca" placeholder="Buscar nome, empresa, código, cidade" aria-label="Buscar">
         <select id="fLote" aria-label="Filtrar por lote"></select>
@@ -175,7 +175,7 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
       <div class="grid2">
         <div class="panel">
           <h3>Lote enviado à Jadlog</h3>
-          <p>A mesma planilha de endereços mandada para a Jadlog (CSV com ponto e vírgula ou Excel). Cada linha conta como um volume.</p>
+          <p>A mesma planilha de endereços mandada para a Jadlog (CSV com ponto e vírgula ou Excel). Cada linha conta como um envio.</p>
           <div class="row">
             <div class="field"><label class="f" for="loteNome">Nome do lote</label><input type="text" id="loteNome" placeholder="Ex.: Lote 1"></div>
             <div class="field"><label class="f" for="loteData">Data de envio</label><input type="date" id="loteData"></div>
@@ -398,7 +398,8 @@ function parseLote(rows){
   const ix = k => head.indexOf(k);
   const col = {nome:ix('dest_nome'), endereco:ix('dest_endereco'), numero:ix('dest_numero'), complemento:ix('dest_complemento'),
                bairro:ix('dest_bairro'), cep:ix('dest_cep'), cidade:ix('dest_cidade'), uf:ix('dest_uf'),
-               telefone:head.findIndex(c => norm(c).includes('TELEFONE')), obs:head.findIndex(c => norm(c).includes('OBSERVA'))};
+               telefone:head.findIndex(c => norm(c).includes('TELEFONE')), obs:head.findIndex(c => norm(c).includes('OBSERVA')),
+               qtd:head.findIndex(c => { const n = norm(c); return n.includes('QTD') || n.includes('GARRAFA') || n.includes('QUANTIDADE'); })};
   col.publico = rows[h].findIndex(c => ['PUBLICO','TAG'].includes(norm(c)));
   const out = [];
   for(let r = h+1; r < rows.length; r++){
@@ -406,7 +407,8 @@ function parseLote(rows){
     if(!g('nome')) continue;
     let cep = g('cep').replace(/\D/g,'');
     if(typeof rows[r][col.cep] === 'number' && cep.length === 7) cep = '0' + cep; // Excel tira o zero inicial
-    out.push({publico:normPublico(g('publico')), nome:g('nome'), endereco:g('endereco'), numero:g('numero'), complemento:g('complemento'), bairro:g('bairro'), cep, cidade:g('cidade'), uf:g('uf').toUpperCase(), telefone:g('telefone'), obs:g('obs')});
+    const q = parseInt(g('qtd').replace(/\D/g,''), 10);
+    out.push({qtd: q > 0 ? q : 1, qtdInf: q > 0, publico:normPublico(g('publico')), nome:g('nome'), endereco:g('endereco'), numero:g('numero'), complemento:g('complemento'), bairro:g('bairro'), cep, cidade:g('cidade'), uf:g('uf').toUpperCase(), telefone:g('telefone'), obs:g('obs')});
   }
   return out;
 }
@@ -464,7 +466,7 @@ function compute(){
   }
   codes.forEach(c => { c.f = feat(c.dest); c.emDate = parseBR(c.emissao); c.manual = false; c.score = 0; });
 
-  // 2. Volumes dos lotes
+  // 2. Envios dos lotes
   const lines = [];
   for(const l of state.lotes) l.linhas.forEach((x,i) => lines.push(Object.assign({key:l.id+':'+i, lote:l, f:feat(x.nome), envDate:parseISO(l.dataEnvio)}, x, splitNome(x.nome), {publico: state.publicos[l.id+':'+i] || x.publico || 'ND'})));
   const lineByKey = new Map(lines.map(x => [x.key, x]));
@@ -527,6 +529,9 @@ function compute(){
   }
   return {rows, lines, codes, evo, reps};
 }
+const garr = r => r.line ? (r.line.qtd || 1) : 0;
+const sumG = rows => rows.reduce((s,r) => s + garr(r), 0);
+const entregueG = rows => rows.reduce((s,r) => s + (r.st === 'ENTREGUE' && !(r.acar && r.acar.status !== 'resolvida') ? garr(r) : 0), 0);
 function countBy(rows){ const c = {}; ORDER.forEach(k => c[k] = 0); rows.forEach(r => c[r.st]++); return c; }
 
 /* ================== Renderização ================== */
@@ -558,7 +563,7 @@ function renderPainel(){
       <ol>
         <li>Em <strong>Importar dados</strong>, carregue a planilha de cada lote mandada para a Jadlog.</li>
         <li>Quando chegar um relatório de status da Jadlog, carregue também, com a data dele.</li>
-        <li>Volte aqui para ver quantas garrafas já foram entregues e o que precisa de ação.</li>
+        <li>Volte aqui para ver quantos envios já foram entregues e o que precisa de ação.</li>
       </ol>
       <div class="row"><button class="btn" data-goto="dados">Importar dados</button><button class="btn ghost" data-act="demo">Ver com dados de exemplo</button></div>
     </div>`;
@@ -575,14 +580,15 @@ function renderPainel(){
 
   let h = `<div class="hero">
     <div class="hero-num"><span class="big">${fmtPct(pct(entregueOk,total))}</span>
-      <span class="of"><strong>${fmtN(entregueOk)}</strong> de <strong>${fmtN(total)}</strong> volumes entregues</span></div>
-    <div class="pipe" role="img" aria-label="Distribuição dos volumes por status">${ORDER.map(k => c[k] ? `<span class="seg-${k.replace(' ','_')}${k==='SEM'?' seg-SEM':''}" style="flex:0 0 ${c[k]*100/total}%;${k==='SEM'?'':'background:'+STATUS[k].color}" title="${STATUS[k].label}: ${c[k]}"></span>` : '').join('')}</div>
+      <span class="of"><strong>${fmtN(entregueOk)}</strong> de <strong>${fmtN(total)}</strong> envios entregues</span>
+      <span class="of"><strong>${fmtN(entregueG(rows))}</strong> de <strong>${fmtN(sumG(rows))}</strong> garrafas entregues (${fmtPct(pct(entregueG(rows),sumG(rows)))})</span></div>
+    <div class="pipe" role="img" aria-label="Distribuição dos envios por status">${ORDER.map(k => c[k] ? `<span class="seg-${k.replace(' ','_')}${k==='SEM'?' seg-SEM':''}" style="flex:0 0 ${c[k]*100/total}%;${k==='SEM'?'':'background:'+STATUS[k].color}" title="${STATUS[k].label}: ${c[k]}"></span>` : '').join('')}</div>
     <div class="legend">${ORDER.filter(k => c[k]).map(k => `<span class="it"><span class="dot" style="background:${STATUS[k].color}"></span>${STATUS[k].label} <b>${fmtN(c[k])}</b> <span class="pct">${fmtPct(pct(c[k],total))}</span></span>`).join('')}</div>
-    ${acarAbertas ? `<div class="hero-note">${acarAbertas} volume(s) marcados como entregues estão em acareação e não entram na taxa de entrega até serem resolvidos.</div>` : ''}
+    ${acarAbertas ? `<div class="hero-note">${acarAbertas} envio(s) marcados como entregues estão em acareação e não entram na taxa de entrega até serem resolvidos.</div>` : ''}
     ${semLote ? `<div class="hero-note">${semLote} código(s) da Jadlog não foram ligados a nenhuma linha de lote. Veja em Pendências.</div>` : ''}
   </div>
   <div class="kpis">
-    <div class="kpi"><div class="v">${fmtN(D.lines.length)}</div><div class="l">volumes nos lotes enviados</div></div>
+    <div class="kpi"><div class="v">${fmtN(D.lines.length)}</div><div class="l">envios nos lotes enviados · ${fmtN(sumG(rows))} garrafas</div></div>
     <div class="kpi"><div class="v">${fmtN(transito)}</div><div class="l">a caminho (entrada, transferência ou rota)</div></div>
     <div class="kpi ${acao?'alert':''}"><div class="v">${fmtN(acao)}</div><div class="l">precisam de ação (custódia, devolução, acareação)</div>${acao?'<button class="linkish" data-goto="pendencias">Ver pendências</button>':''}</div>
     <div class="kpi ${atrasados?'warn':''}"><div class="v">${fmtN(atrasados)}</div><div class="l">a caminho com previsão vencida</div></div>
@@ -595,18 +601,18 @@ function renderPainel(){
   for(const r of rows){ const k = r.line ? r.line.lote.id : '__sem'; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(r); }
   const order = [...state.lotes.map(l => l.id), '__sem'].filter(k => groups.has(k));
   h += `<section class="block"><h2>Por lote</h2><p class="lead">Taxa de entrega e o que ainda falta em cada lote.</p><div class="tbl-wrap"><table>
-    <thead><tr><th>Lote</th><th>Enviado em</th><th class="num">Volumes</th><th class="num">Entregues</th><th class="num">A caminho</th><th class="num">Custódia</th><th class="num">Devolução</th><th class="num">Sem rastreio</th><th class="num">% entregue</th><th>Distribuição</th></tr></thead><tbody>`;
+    <thead><tr><th>Lote</th><th>Enviado em</th><th class="num">Envios</th><th class="num">Garrafas</th><th class="num">Entregues</th><th class="num">Garrafas entregues</th><th class="num">A caminho</th><th class="num">Custódia</th><th class="num">Devolução</th><th class="num">Sem rastreio</th><th class="num">% entregue</th><th>Distribuição</th></tr></thead><tbody>`;
   for(const k of order){
     const g = groups.get(k), gc = countBy(g), lote = state.lotes.find(l => l.id === k);
     h += `<tr><td><strong>${lote ? esc(lote.nome) : 'Sem lote identificado'}</strong></td><td>${lote ? isoToBR(lote.dataEnvio) : '—'}</td>
-      <td class="num">${g.length}</td><td class="num">${gc.ENTREGUE}</td><td class="num">${TRANSITO.reduce((s,x)=>s+gc[x],0)}</td>
+      <td class="num">${g.length}</td><td class="num">${fmtN(sumG(g))}</td><td class="num">${gc.ENTREGUE}</td><td class="num">${fmtN(entregueG(g))}</td><td class="num">${TRANSITO.reduce((s,x)=>s+gc[x],0)}</td>
       <td class="num">${gc.CUSTODIA||''}</td><td class="num">${gc['EM DEVOLUCAO']||''}</td><td class="num">${gc.SEM||''}</td>
       <td class="num"><strong>${fmtPct(pct(gc.ENTREGUE,g.length))}</strong></td><td>${miniBar(gc,g.length)}</td></tr>`;
   }
   h += `</tbody></table></div></section>`;
 
   // Evolução
-  h += `<section class="block"><h2>Evolução a cada relatório</h2><p class="lead">Como os volumes foram mudando de status de um relatório da Jadlog para o outro.</p>`;
+  h += `<section class="block"><h2>Evolução a cada relatório</h2><p class="lead">Como os envios foram mudando de status de um relatório da Jadlog para o outro.</p>`;
   h += evo.length ? `<div class="panel chart">${evoSVG(evo)}</div>` : `<p class="okline">Importe o primeiro relatório de status da Jadlog para ver a evolução.</p>`;
   h += `</section>`;
   el.innerHTML = h;
@@ -614,10 +620,10 @@ function renderPainel(){
 function groupTable(rows, keyFn, order, labelFn, extraFn){
   const groups = new Map();
   rows.forEach(r => { const k = keyFn(r); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(r); });
-  let h = `<div class="tbl-wrap"><table><thead><tr><th>Público</th><th class="num">Volumes</th><th class="num">Entregues</th><th class="num">A caminho</th><th class="num">Custódia</th><th class="num">Devolução</th><th class="num">Sem rastreio</th><th class="num">% entregue</th><th>Distribuição</th></tr></thead><tbody>`;
+  let h = `<div class="tbl-wrap"><table><thead><tr><th>Público</th><th class="num">Envios</th><th class="num">Garrafas</th><th class="num">Entregues</th><th class="num">Garrafas entregues</th><th class="num">A caminho</th><th class="num">Custódia</th><th class="num">Devolução</th><th class="num">Sem rastreio</th><th class="num">% entregue</th><th>Distribuição</th></tr></thead><tbody>`;
   for(const k of order.filter(k => groups.has(k))){
     const g = groups.get(k), gc = countBy(g);
-    h += `<tr><td><strong>${esc(labelFn(k))}</strong></td><td class="num">${g.length}</td><td class="num">${gc.ENTREGUE}</td><td class="num">${TRANSITO.reduce((s,x)=>s+gc[x],0)}</td>
+    h += `<tr><td><strong>${esc(labelFn(k))}</strong></td><td class="num">${g.length}</td><td class="num">${fmtN(sumG(g))}</td><td class="num">${gc.ENTREGUE}</td><td class="num">${fmtN(entregueG(g))}</td><td class="num">${TRANSITO.reduce((s,x)=>s+gc[x],0)}</td>
       <td class="num">${gc.CUSTODIA||''}</td><td class="num">${gc['EM DEVOLUCAO']||''}</td><td class="num">${gc.SEM||''}</td>
       <td class="num"><strong>${fmtPct(pct(gc.ENTREGUE,g.length))}</strong></td><td>${miniBar(gc,g.length)}</td></tr>`;
   }
@@ -675,11 +681,11 @@ function renderPend(){
 
   let h = `<p class="lead">O que precisa de alguém da Atlas para andar. Quando o destinatário é cliente ou prospect, o contato com a pessoa passa pelo CSM ou vendedor responsável.</p>`;
   if(!rows.length){ el.innerHTML = h + '<p class="okline">Importe lotes e relatórios para ver as pendências.</p>'; return; }
-  h += block('Custódia: falta dado de endereço', cust, 'A Jadlog está com o volume parado esperando complemento. Ação: confirmar com o destinatário o endereço completo (número, complemento, bloco, sala) e repassar à Jadlog junto com o código.', [codeCol, telCol, descCol, ['Desde', r => esc(r.code.emissao)]]);
-  h += block('Em devolução', dev, 'O volume está voltando para a Atlas. Ação: confirmar o endereço com o destinatário e decidir entre reenvio e cancelamento. No reenvio, lembrar que bebida alcoólica pode exigir recebedor maior de idade.', [codeCol, telCol, descCol]);
+  h += block('Custódia: falta dado de endereço', cust, 'A Jadlog está com o envio parado esperando complemento. Ação: confirmar com o destinatário o endereço completo (número, complemento, bloco, sala) e repassar à Jadlog junto com o código.', [codeCol, telCol, descCol, ['Desde', r => esc(r.code.emissao)]]);
+  h += block('Em devolução', dev, 'O envio está voltando para a Atlas. Ação: confirmar o endereço com o destinatário e decidir entre reenvio e cancelamento. No reenvio, lembrar que bebida alcoólica pode exigir recebedor maior de idade.', [codeCol, telCol, descCol]);
   h += block('A caminho com previsão vencida', atr, 'Já passou da data prevista e ainda não foi entregue. Ação: pedir posição à Jadlog para estes códigos.', [codeCol, ['Status', r => pill(r.st)], prevCol, descCol]);
-  h += block('Códigos da Jadlog sem lote', orf, 'O nome no relatório da Jadlog não bateu com nenhum nome dos lotes. Ação: escolha a linha certa do lote para ligar o código. Se o volume não for do Presente Ideal, pode ignorar.', [codeCol, ['Status', r => pill(r.st)], ['Ligar à linha do lote', linkSelect]]);
-  h += `<section class="block"><div class="pend-h"><h2>Volumes sem rastreio ainda</h2><span class="n">${sem.length}</span></div>
+  h += block('Códigos da Jadlog sem lote', orf, 'O nome no relatório da Jadlog não bateu com nenhum nome dos lotes. Ação: escolha a linha certa do lote para ligar o código. Se o envio não for do Presente Ideal, pode ignorar.', [codeCol, ['Status', r => pill(r.st)], ['Ligar à linha do lote', linkSelect]]);
+  h += `<section class="block"><div class="pend-h"><h2>Envios sem rastreio ainda</h2><span class="n">${sem.length}</span></div>
     <p class="acao">Estão nos lotes, mas ainda não apareceram em nenhum relatório da Jadlog. Logo depois do envio é normal. Se o lote já tem alguns dias, confirme a coleta com a Jadlog.</p>
     ${sem.length ? pendTable(sem, [['Endereço', r => esc([r.line.endereco, r.line.numero, r.line.complemento].filter(Boolean).join(', '))]]) : '<p class="okline">Nada aqui.</p>'}</section>`;
   el.innerHTML = h;
@@ -692,7 +698,7 @@ function linkSelect(r){
   }</select><button class="btn small" data-link="${esc(r.code.codigo)}">Ligar</button></div>`;
 }
 
-/* ---------- Todos os volumes ---------- */
+/* ---------- Todos os envios ---------- */
 function renderVolFilters(){
   const fl = document.getElementById('fLote'), fs = document.getElementById('fStatus');
   const vl = fl.value, vs = fs.value;
@@ -720,9 +726,9 @@ function renderVol(){
     return true;
   });
   const LIMIT = 300, shown = list.slice(0, LIMIT);
-  let h = `<p class="sub">${fmtN(list.length)} volume(s)${list.length > LIMIT ? `, mostrando os primeiros ${LIMIT}. Use a busca ou os filtros para achar o resto.` : ''}</p>`;
+  let h = `<p class="sub">${fmtN(list.length)} envio(s) · ${fmtN(sumG(list))} garrafa(s)${list.length > LIMIT ? `, mostrando os primeiros ${LIMIT}. Use a busca ou os filtros para achar o resto.` : ''}</p>`;
   if(!list.length){ document.getElementById('volTable').innerHTML = h; return; }
-  h += `<div class="tbl-wrap"><table><thead><tr><th>Destinatário</th><th>Lote</th><th>Cidade</th><th>Código</th><th>Status</th><th>Previsão</th><th>Descrição</th><th></th></tr></thead><tbody>`;
+  h += `<div class="tbl-wrap"><table><thead><tr><th>Destinatário</th><th class="num">Garrafas</th><th>Lote</th><th>Cidade</th><th>Código</th><th>Status</th><th>Previsão</th><th>Descrição</th><th></th></tr></thead><tbody>`;
   for(const r of shown){
     const tags = [];
     if(r.atrasado) tags.push('<span class="tag amber">previsão vencida</span>');
@@ -732,7 +738,7 @@ function renderVol(){
     if(r.code && (r.st === 'ENTREGUE' || r.acar)) act = `<button class="linkish" data-acar="${esc(r.code.codigo)}">${r.acar ? 'Ver acareação' : 'Abrir acareação'}</button>`;
     if(r.line) act += `${act?'<br>':''}<select data-pub="${esc(r.line.key)}" aria-label="Mudar público" style="width:auto;padding:3px 6px;font-size:13px;margin-top:4px">${PUB_ORDER.map(k => `<option value="${k}"${k===r.pub?' selected':''}>${PUBLICOS[k]}</option>`).join('')}</select>`;
     if(r.code && r.code.manual) act += `${act?'<br>':''}<button class="linkish" data-unlink="${esc(r.code.codigo)}">Desfazer ligação</button>`;
-    h += `<tr><td>${rowName(r)}</td><td>${loteName(r)}</td><td>${place(r)}</td><td class="code">${r.code ? esc(r.code.codigo) : '<span class="sub">—</span>'}</td>
+    h += `<tr><td>${rowName(r)}</td><td class="num">${r.line ? garr(r) : ''}</td><td>${loteName(r)}</td><td>${place(r)}</td><td class="code">${r.code ? esc(r.code.codigo) : '<span class="sub">—</span>'}</td>
       <td>${pill(r.st)}<br>${tags.join('')}</td><td>${r.code ? esc(r.code.previsao) : ''}</td><td>${r.code ? esc(r.code.descricao) : ''}</td><td>${act}</td></tr>`;
   }
   document.getElementById('volTable').innerHTML = h + '</tbody></table></div>';
@@ -744,7 +750,7 @@ function renderAcar(){
   const list = D.rows.filter(r => r.acar);
   const abertas = list.filter(r => r.acar.status !== 'resolvida').length;
   const cnt = document.getElementById('cntAcar'); cnt.hidden = !abertas; cnt.textContent = abertas;
-  let h = `<h2>Acareações</h2><p class="lead">Quando a Jadlog marca como entregue, mas a garrafa chegou à pessoa errada ou não chegou. Para abrir, encontre o volume em <button class="linkish" data-goto="volumes">Todos os volumes</button> e clique em “Abrir acareação”. Enquanto estiver aberta, a entrega não conta na taxa de sucesso.</p>`;
+  let h = `<h2>Acareações</h2><p class="lead">Quando a Jadlog marca como entregue, mas o envio chegou à pessoa errada ou não chegou. Para abrir, encontre o envio em <button class="linkish" data-goto="volumes">Todos os envios</button> e clique em “Abrir acareação”. Enquanto estiver aberta, a entrega não conta na taxa de sucesso.</p>`;
   if(!list.length){ el.innerHTML = h + '<p class="okline">Nenhuma acareação registrada.</p>'; return; }
   h += `<div class="tbl-wrap"><table><thead><tr><th>Destinatário</th><th>Lote</th><th>Código</th><th>Situação</th><th>Aberta em</th><th>Anotações</th><th></th></tr></thead><tbody>`;
   for(const r of list.sort((a,b) => (a.acar.status === 'resolvida') - (b.acar.status === 'resolvida'))){
@@ -758,7 +764,7 @@ function renderAcar(){
 /* ---------- Importar dados ---------- */
 function renderDados(){
   document.getElementById('loteList').innerHTML = state.lotes.map(l => { const pc = {}; l.linhas.forEach((x,i) => { const k = state.publicos[l.id+':'+i] || x.publico || 'ND'; pc[k] = (pc[k]||0)+1; });
-    return `<li><span><strong>${esc(l.nome)}</strong> · ${l.linhas.length} volumes · enviado em ${isoToBR(l.dataEnvio)}<br><span class="sub">${PUB_ORDER.filter(k => pc[k]).map(k => PUBLICOS[k]+' '+pc[k]).join(' · ')}</span><br><span class="sub">${esc(l.arquivo)}</span></span><button class="btn small danger" data-dellote="${l.id}">Remover</button></li>`; }).join('');
+    return `<li><span><strong>${esc(l.nome)}</strong> · ${l.linhas.length} envios · ${fmtN(l.linhas.reduce((s,x) => s + (x.qtd || 1), 0))} garrafas · enviado em ${isoToBR(l.dataEnvio)}<br><span class="sub">${PUB_ORDER.filter(k => pc[k]).map(k => PUBLICOS[k]+' '+pc[k]).join(' · ')}</span><br><span class="sub">${esc(l.arquivo)}</span></span><button class="btn small danger" data-dellote="${l.id}">Remover</button></li>`; }).join('');
   const reps = [...state.relatorios].sort((a,b) => b.dataRef.localeCompare(a.dataRef) || b.importadoEm - a.importadoEm);
   document.getElementById('relList').innerHTML = reps.map(r => `<li><span><strong>${isoToBR(r.dataRef)}</strong> · ${r.itens.length} códigos<br><span class="sub">${esc(r.arquivo)}</span></span><button class="btn small danger" data-delrel="${r.id}">Remover</button></li>`).join('');
   const ln = document.getElementById('loteNome');
@@ -789,11 +795,13 @@ async function importLote(file){
     const semCep = linhas.filter(x => x.cep.length !== 8).length;
     const semEmp = linhas.filter(x => !splitNome(x.nome).empresa).length;
     state.lotes.push(lote); save(); nomeIn.value = '';
-    let t = `<strong>${esc(lote.nome)}</strong> importado: ${linhas.length} volume(s).`;
+    let t = `<strong>${esc(lote.nome)}</strong> importado: ${linhas.length} envio(s), ${fmtN(linhas.reduce((s,x) => s + x.qtd, 0))} garrafa(s).`;
+    if(!linhas.some(x => x.qtdInf)) t += `<br>O arquivo não tem a coluna “qtd_garrafas”: cada envio foi contado como 1 garrafa.`;
+    else { const semQ = linhas.filter(x => !x.qtdInf).length; if(semQ) t += `<br>${semQ} linha(s) sem quantidade de garrafas: contadas como 1.`; }
     if(rep.length) t += `<br>${rep.length} nome(s) já aparecem em lotes anteriores. Confira se não é envio repetido: ${esc(rep.slice(0,5).join(', '))}${rep.length>5?'…':''}`;
     if(semCep) t += `<br>${semCep} linha(s) com CEP fora de 8 dígitos.`;
     const semPub = linhas.filter(x => x.publico === 'ND').length;
-    if(semPub) t += `<br>${semPub} linha(s) sem público${!padrao && !temColuna ? ' (o arquivo não tem a coluna “publico” e o lote foi marcado como misto)' : ''}. Dá para ajustar em Todos os volumes.`;
+    if(semPub) t += `<br>${semPub} linha(s) sem público${!padrao && !temColuna ? ' (o arquivo não tem a coluna “publico” e o lote foi marcado como misto)' : ''}. Dá para ajustar em Todos os envios.`;
     if(semEmp) t += `<br>${semEmp} linha(s) sem empresa no nome (regra: “Nome - Empresa”).`;
     msg('loteMsg', t, true);
     rerender();
@@ -821,19 +829,19 @@ async function importReport(file){
 function download(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function exportConsolidado(){
   if(!D.rows.length){ msg('bkMsg','Não há dados para exportar ainda.', false); return; }
-  const head = ['Lote','Enviado em','Público','Destinatário','Empresa','Nome na etiqueta','Endereço','Número','Complemento','Bairro','CEP','Cidade','UF','Telefone','Observação de entrega','Código Jadlog','Nota fiscal','Destinatário (Jadlog)','Status','Status original','Dt emissão','Previsão','Previsão vencida','Descrição','Último relatório','Acareação','Anotações da acareação'];
+  const head = ['Lote','Enviado em','Público','Destinatário','Empresa','Nome na etiqueta','Garrafas','Endereço','Número','Complemento','Bairro','CEP','Cidade','UF','Telefone','Observação de entrega','Código Jadlog','Nota fiscal','Destinatário (Jadlog)','Status','Status original','Dt emissão','Previsão','Previsão vencida','Descrição','Último relatório','Acareação','Anotações da acareação'];
   const aoa = [head];
   for(const r of D.rows){
     const l = r.line || {}, c = r.code || {};
-    aoa.push([r.line ? l.lote.nome : '', r.line ? isoToBR(l.lote.dataEnvio) : '', PUBLICOS[r.pub], l.pessoa||'', l.empresa||'', l.nome||'', l.endereco||'', l.numero||'', l.complemento||'', l.bairro||'', l.cep||'', l.cidade||'', l.uf||'', l.telefone||'', l.obs||'',
+    aoa.push([r.line ? l.lote.nome : '', r.line ? isoToBR(l.lote.dataEnvio) : '', PUBLICOS[r.pub], l.pessoa||'', l.empresa||'', l.nome||'', r.line ? garr(r) : '', l.endereco||'', l.numero||'', l.complemento||'', l.bairro||'', l.cep||'', l.cidade||'', l.uf||'', l.telefone||'', l.obs||'',
       c.codigo||'', c.nf||'', c.dest||'', STATUS[r.st].label, c.status||'', c.emissao||'', c.previsao||'', r.atrasado?'sim':'', c.descricao||'', c.dataRef?isoToBR(c.dataRef):'',
       r.acar ? r.acar.status : '', r.acar ? r.acar.nota : '']);
   }
   const fname = 'presente-ideal-2026-consolidado-' + todayISO();
   if(typeof XLSX !== 'undefined'){
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = head.map((h,i) => ({wch: [3,4,5,6,14,17,23].includes(i) ? 30 : 16}));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Volumes');
+    ws['!cols'] = head.map((h,i) => ({wch: [3,4,5,7,15,18,24].includes(i) ? 30 : 16}));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Envios');
     XLSX.writeFile(wb, fname + '.xlsx');
   } else {
     const csv = aoa.map(r => r.map(v => { const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }).join(';')).join('\r\n');
@@ -914,7 +922,7 @@ document.addEventListener('click', e => {
   }
   if(b.dataset.dellote){
     const l = state.lotes.find(x => x.id === b.dataset.dellote);
-    if(!confirm(`Remover “${l.nome}” (${l.linhas.length} volumes)? Os relatórios da Jadlog continuam guardados.`)) return;
+    if(!confirm(`Remover “${l.nome}” (${l.linhas.length} envios)? Os relatórios da Jadlog continuam guardados.`)) return;
     state.lotes = state.lotes.filter(x => x.id !== l.id);
     Object.keys(state.vinculos).forEach(k => { if(state.vinculos[k].startsWith(l.id + ':')) delete state.vinculos[k]; });
     Object.keys(state.publicos).forEach(k => { if(k.startsWith(l.id + ':')) delete state.publicos[k]; });
